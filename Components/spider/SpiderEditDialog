@@ -1,0 +1,204 @@
+import React, { useState, useEffect } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { X, PlusCircle } from "lucide-react";
+
+export default function SpiderEditDialog({ spider, isOpen, onClose, onSave }) {
+  const [formData, setFormData] = useState({});
+  const [tagInput, setTagInput] = useState("");
+  const [newRule, setNewRule] = useState({
+    strategy: "consecutive_failures",
+    consecutive_threshold: 5,
+    rate_time_window: 10,
+    rate_time_unit: "minute",
+    rate_threshold: 90,
+    notification_method: "wechat"
+  });
+
+  useEffect(() => {
+    if (spider) {
+      setFormData({
+        name: spider.name || "",
+        code_url: spider.code_url || "",
+        git_url: spider.git_url || "",
+        cost_per_call: spider.cost_per_call || 0,
+        tags: spider.tags || [],
+        description: spider.description || "",
+        alert_rules: spider.alert_rules || [],
+        status: spider.status || "active"
+      });
+    } else {
+      setFormData({
+        name: "", code_url: "", git_url: "", cost_per_call: 0, tags: [], description: "", alert_rules: [], status: "active"
+      });
+    }
+  }, [spider, isOpen]);
+
+  const handleInputChange = (field, value) => {
+    setFormData(prev => ({ ...prev, [field]: value }));
+  };
+
+  const addTag = () => {
+    if (tagInput && !formData.tags.includes(tagInput)) {
+      setFormData(prev => ({ ...prev, tags: [...prev.tags, tagInput] }));
+      setTagInput("");
+    }
+  };
+
+  const removeTag = (tagToRemove) => {
+    setFormData(prev => ({ ...prev, tags: prev.tags.filter(tag => tag !== tagToRemove) }));
+  };
+
+  const addAlertRule = () => {
+    setFormData(prev => ({ ...prev, alert_rules: [...(prev.alert_rules || []), newRule] }));
+  };
+  
+  const removeAlertRule = (indexToRemove) => {
+    setFormData(prev => ({ ...prev, alert_rules: prev.alert_rules.filter((_, index) => index !== indexToRemove) }));
+  };
+
+  const getRuleDescription = (rule) => {
+    if (rule.strategy === "consecutive_failures") {
+      return `连续 ${rule.consecutive_threshold} 次失败则通过 ${rule.notification_method} 告警`;
+    }
+    if (rule.strategy === "success_rate") {
+      return `过去 ${rule.rate_time_window} ${rule.rate_time_unit} 内成功率低于 ${rule.rate_threshold}% 则通过 ${rule.notification_method} 告警`;
+    }
+    return "未知规则";
+  };
+  
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSave(formData);
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="text-xl font-bold">{spider ? "编辑爬虫" : "创建爬虫"}</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="space-y-6 pt-4">
+          <Card>
+            <CardHeader><CardTitle className="text-lg">基础信息</CardTitle></CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="name">爬虫名称 *</Label>
+                  <Input id="name" value={formData.name || ""} onChange={e => handleInputChange("name", e.target.value)} required />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="status">状态</Label>
+                  <Select value={formData.status || "active"} onValueChange={v => handleInputChange("status", v)}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="active">运行中</SelectItem>
+                      <SelectItem value="inactive">已停用</SelectItem>
+                      <SelectItem value="maintenance">维护中</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="code_url">代码地址 (程序引用) *</Label>
+                  <Input id="code_url" value={formData.code_url || ""} onChange={e => handleInputChange("code_url", e.target.value)} required />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="git_url">Git 地址 (可选)</Label>
+                  <Input id="git_url" value={formData.git_url || ""} onChange={e => handleInputChange("git_url", e.target.value)} />
+                </div>
+              </div>
+              <div className="space-y-2">
+                  <Label htmlFor="cost_per_call">单次调用成本 (元)</Label>
+                  <Input id="cost_per_call" type="number" step="0.0001" value={formData.cost_per_call || 0} onChange={e => handleInputChange("cost_per_call", parseFloat(e.target.value))} />
+              </div>
+              <div className="space-y-2">
+                  <Label>标签</Label>
+                  <div className="flex gap-2">
+                      <Input value={tagInput} onChange={e => setTagInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), addTag())} placeholder="输入标签后按回车" />
+                      <Button type="button" variant="outline" onClick={addTag}>添加</Button>
+                  </div>
+                  <div className="flex flex-wrap gap-2 mt-2">
+                      {formData.tags?.map(tag => (
+                          <Badge key={tag} variant="secondary" className="flex items-center gap-1">
+                              {tag} <X className="w-3 h-3 cursor-pointer" onClick={() => removeTag(tag)} />
+                          </Badge>
+                      ))}
+                  </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="description">描述</Label>
+                <Textarea id="description" value={formData.description || ""} onChange={e => handleInputChange("description", e.target.value)} />
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+              <CardHeader><CardTitle className="text-lg">告警规则</CardTitle></CardHeader>
+              <CardContent className="space-y-4">
+                  {/* Rule List */}
+                  <div className="space-y-2">
+                      {formData.alert_rules?.map((rule, index) => (
+                          <div key={index} className="flex items-center justify-between p-2 bg-slate-50 rounded">
+                              <span className="text-sm">{getRuleDescription(rule)}</span>
+                              <Button type="button" size="icon" variant="ghost" className="text-red-500" onClick={() => removeAlertRule(index)}><X className="w-4 h-4" /></Button>
+                          </div>
+                      ))}
+                      {(!formData.alert_rules || formData.alert_rules.length === 0) && <p className="text-sm text-slate-500 text-center py-4">暂无告警规则</p>}
+                  </div>
+                  {/* Add Rule Form */}
+                  <div className="space-y-3 pt-4 border-t">
+                      <h4 className="font-medium">添加新规则</h4>
+                      <Select value={newRule.strategy} onValueChange={v => setNewRule(prev => ({...prev, strategy: v}))}>
+                          <SelectTrigger><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                              <SelectItem value="consecutive_failures">连续失败告警</SelectItem>
+                              <SelectItem value="success_rate">成功率告警</SelectItem>
+                          </SelectContent>
+                      </Select>
+                      {newRule.strategy === 'consecutive_failures' && (
+                          <Input type="number" placeholder="连续失败次数" value={newRule.consecutive_threshold} onChange={e => setNewRule(prev => ({...prev, consecutive_threshold: parseInt(e.target.value)}))}/>
+                      )}
+                      {newRule.strategy === 'success_rate' && (
+                          <div className="grid grid-cols-3 gap-2">
+                              <Input type="number" placeholder="时间窗口" value={newRule.rate_time_window} onChange={e => setNewRule(prev => ({...prev, rate_time_window: parseInt(e.target.value)}))}/>
+                              <Select value={newRule.rate_time_unit} onValueChange={v => setNewRule(prev => ({...prev, rate_time_unit: v}))}>
+                                  <SelectTrigger><SelectValue/></SelectTrigger>
+                                  <SelectContent>
+                                      <SelectItem value="minute">分钟</SelectItem>
+                                      <SelectItem value="hour">小时</SelectItem>
+                                  </SelectContent>
+                              </Select>
+                              <Input type="number" placeholder="成功率阈值(%)" value={newRule.rate_threshold} onChange={e => setNewRule(prev => ({...prev, rate_threshold: parseInt(e.target.value)}))}/>
+                          </div>
+                      )}
+                      <div className="flex items-center gap-2">
+                          <Label className="flex-shrink-0">告警方式:</Label>
+                          <Select value={newRule.notification_method} onValueChange={v => setNewRule(prev => ({...prev, notification_method: v}))}>
+                                <SelectTrigger><SelectValue/></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="wechat">企业微信</SelectItem>
+                                    <SelectItem value="email">邮件</SelectItem>
+                                    <SelectItem value="sms">短信</SelectItem>
+                                </SelectContent>
+                          </Select>
+                          <Button type="button" variant="outline" onClick={addAlertRule} className="ml-auto"><PlusCircle className="w-4 h-4 mr-2"/>添加规则</Button>
+                      </div>
+                  </div>
+              </CardContent>
+          </Card>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>取消</Button>
+            <Button type="submit">{spider ? "更新" : "创建"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

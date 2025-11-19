@@ -1,0 +1,352 @@
+import React, { useState, useEffect } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Plus, X, ExternalLink, Check } from "lucide-react";
+
+export default function ApiEditDialog({ api, spiders, isOpen, onClose, onSave }) {
+  const [formData, setFormData] = useState({
+    name: "",
+    brand: "",
+    category: "",
+    description: "",
+    current_spider_id: "",
+    related_spider_ids: [],
+    cache_enabled: false,
+    cache_duration: "",
+    cache_unit: "",
+    status: "enabled"
+  });
+
+  useEffect(() => {
+    if (api) {
+      setFormData({
+        name: api.name || "",
+        brand: api.brand || "",
+        category: api.category || "",
+        description: api.description || "",
+        current_spider_id: api.current_spider_id || "",
+        related_spider_ids: api.related_spider_ids || [],
+        cache_enabled: api.cache_enabled || false,
+        cache_duration: api.cache_duration || "",
+        cache_unit: api.cache_unit || "",
+        status: api.status || "enabled"
+      });
+    } else {
+      setFormData({
+        name: "",
+        brand: "",
+        category: "",
+        description: "",
+        current_spider_id: "",
+        related_spider_ids: [],
+        cache_enabled: false,
+        cache_duration: "",
+        cache_unit: "",
+        status: "enabled"
+      });
+    }
+  }, [api, isOpen]);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSave(formData);
+  };
+
+  const handleInputChange = (field, value) => {
+    setFormData(prev => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+
+  const addRelatedSpider = (spiderId) => {
+    if (!formData.related_spider_ids.includes(spiderId)) {
+      setFormData(prev => ({
+        ...prev,
+        related_spider_ids: [...prev.related_spider_ids, spiderId]
+      }));
+    }
+  };
+
+  const removeRelatedSpider = (spiderId) => {
+    setFormData(prev => ({
+      ...prev,
+      related_spider_ids: prev.related_spider_ids.filter(id => id !== spiderId)
+    }));
+  };
+
+  const setCurrentSpider = (spiderId) => {
+    setFormData(prev => ({
+      ...prev,
+      current_spider_id: spiderId
+    }));
+  };
+
+  const availableSpiders = spiders.filter(spider => 
+    !formData.related_spider_ids.includes(spider.id)
+  );
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="text-xl font-bold">
+            {api ? "编辑 API" : "创建 API"}
+          </DialogTitle>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* 基础信息 */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">基础信息</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="name">API 名称 *</Label>
+                  <Input
+                    id="name"
+                    value={formData.name}
+                    onChange={(e) => handleInputChange("name", e.target.value)}
+                    placeholder="请输入 API 名称"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="status">状态</Label>
+                  <Select 
+                    value={formData.status} 
+                    onValueChange={(value) => handleInputChange("status", value)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="enabled">启用</SelectItem>
+                      <SelectItem value="disabled">禁用</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="brand">品牌 *</Label>
+                  <Input
+                    id="brand"
+                    value={formData.brand}
+                    onChange={(e) => handleInputChange("brand", e.target.value)}
+                    placeholder="请输入品牌"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="category">品类 *</Label>
+                  <Input
+                    id="category"
+                    value={formData.category}
+                    onChange={(e) => handleInputChange("category", e.target.value)}
+                    placeholder="请输入品类"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="description">描述</Label>
+                <Textarea
+                  id="description"
+                  value={formData.description}
+                  onChange={(e) => handleInputChange("description", e.target.value)}
+                  placeholder="请输入 API 描述"
+                  rows={3}
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* 关联爬虫 */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">关联爬虫</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {/* 添加爬虫 */}
+              <div className="flex gap-2">
+                <Select onValueChange={addRelatedSpider}>
+                  <SelectTrigger className="flex-1">
+                    <SelectValue placeholder="选择要关联的爬虫" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availableSpiders.map(spider => (
+                      <SelectItem key={spider.id} value={spider.id}>
+                        {spider.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button type="button" variant="outline">
+                  <Plus className="w-4 h-4" />
+                </Button>
+              </div>
+
+              {/* 爬虫列表 */}
+              <div className="space-y-2">
+                {formData.related_spider_ids.map(spiderId => {
+                  const spider = spiders.find(s => s.id === spiderId);
+                  if (!spider) return null;
+                  
+                  return (
+                    <div key={spiderId} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                      <div className="flex items-center gap-3">
+                        <div>
+                          <div className="font-medium">{spider.name}</div>
+                          <div className="text-sm text-slate-500">{spider.description}</div>
+                        </div>
+                        {formData.current_spider_id === spiderId && (
+                          <Badge className="bg-blue-100 text-blue-700">当前使用</Badge>
+                        )}
+                      </div>
+                      
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-blue-600"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setCurrentSpider(spiderId)}
+                          className={formData.current_spider_id === spiderId ? 
+                            "text-green-600" : "text-blue-600"}
+                          disabled={formData.current_spider_id === spiderId}
+                        >
+                          {formData.current_spider_id === spiderId ? (
+                            <Check className="w-4 h-4" />
+                          ) : (
+                            "使用"
+                          )}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeRelatedSpider(spiderId)}
+                          className="text-red-600"
+                        >
+                          <X className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {formData.related_spider_ids.length === 0 && (
+                  <div className="text-center text-slate-500 py-8">
+                    暂无关联爬虫，请从上方选择添加
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* 缓存配置 */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">缓存配置</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label htmlFor="cache-enabled">启用缓存</Label>
+                  <div className="text-sm text-slate-500 mt-1">
+                    开启后将缓存 API 响应结果，提高响应速度
+                  </div>
+                </div>
+                <Switch
+                  id="cache-enabled"
+                  checked={formData.cache_enabled}
+                  onCheckedChange={(checked) => handleInputChange("cache_enabled", checked)}
+                />
+              </div>
+
+              {formData.cache_enabled && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t">
+                  <div className="space-y-2">
+                    <Label htmlFor="cache-duration">缓存时长</Label>
+                    <Input
+                      id="cache-duration"
+                      type="number"
+                      min="0"
+                      value={formData.cache_duration}
+                      onChange={(e) => handleInputChange("cache_duration", e.target.value)}
+                      placeholder="输入数字"
+                      disabled={formData.cache_unit === "permanent"}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="cache-unit">时间单位</Label>
+                    <Select 
+                      value={formData.cache_unit} 
+                      onValueChange={(value) => {
+                        handleInputChange("cache_unit", value);
+                        if (value === "permanent") {
+                          handleInputChange("cache_duration", "");
+                        }
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="选择时间单位" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={null}>不缓存</SelectItem>
+                        <SelectItem value="second">秒</SelectItem>
+                        <SelectItem value="minute">分钟</SelectItem>
+                        <SelectItem value="hour">小时</SelectItem>
+                        <SelectItem value="day">天</SelectItem>
+                        <SelectItem value="permanent">永久</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              取消
+            </Button>
+            <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
+              {api ? "更新" : "创建"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

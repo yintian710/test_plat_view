@@ -1,0 +1,122 @@
+
+import React, { useState, useEffect } from 'react';
+import { LogEntry, Api, Spider } from '@/entities/all';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Badge } from '@/components/ui/badge';
+import { format } from 'date-fns';
+
+export default function LogCenter() {
+    const [logs, setLogs] = useState([]);
+    const [filters, setFilters] = useState({ query: '', api_id: 'all', level: 'all', task_id: '' });
+    const [apiList, setApiList] = useState([]);
+    const [spiderList, setSpiderList] = useState([]);
+    const [isLoading, setIsLoading] = useState(false);
+
+    useEffect(() => {
+        async function fetchDeps() {
+            const [apis, spiders] = await Promise.all([Api.list(), Spider.list()]);
+            setApiList(apis);
+            setSpiderList(spiders);
+        }
+        fetchDeps();
+    }, []);
+
+    const handleSearch = async () => {
+        setIsLoading(true);
+        // SDK's filter is AND based. We will fetch and then filter client-side for `msg` search
+        let queryFilters = {};
+        if (filters.api_id !== 'all') queryFilters.api_id = filters.api_id;
+        if (filters.level !== 'all') queryFilters.level = filters.level;
+        if (filters.task_id) queryFilters.task_id = filters.task_id;
+        
+        const fetchedLogs = await LogEntry.filter(queryFilters, '-time', 200);
+
+        const finalLogs = fetchedLogs.filter(log => 
+            filters.query ? log.msg.toLowerCase().includes(filters.query.toLowerCase()) : true
+        );
+        
+        setLogs(finalLogs);
+        setIsLoading(false);
+    };
+
+    const getLevelBadge = (level) => {
+        switch (level) {
+          case "error": return "bg-red-100 text-red-800";
+          case "warning": return "bg-orange-100 text-orange-800";
+          case "info": return "bg-blue-100 text-blue-800";
+          case "debug": return "bg-slate-100 text-slate-600";
+          default: return "bg-slate-100";
+        }
+    };
+
+    const getApiName = (id) => apiList.find(a => a.id === id)?.name || 'N/A';
+    const getSpiderName = (id) => spiderList.find(s => s.id === id)?.name || 'N/A';
+
+    return (
+        <div className="p-6 space-y-6 bg-slate-50 min-h-screen">
+            <h1 className="text-2xl font-bold text-slate-800">日志中心</h1>
+            <Card className="shadow-sm border-slate-200">
+                <CardHeader><CardTitle>日志查询</CardTitle></CardHeader>
+                <CardContent className="flex flex-wrap items-end gap-4">
+                    <div className="flex-grow space-y-2 min-w-[200px]">
+                        <Label>消息内容</Label>
+                        <Input placeholder="搜索日志消息..." value={filters.query} onChange={e => setFilters({...filters, query: e.target.value})} />
+                    </div>
+                     <div className="space-y-2">
+                        <Label>API</Label>
+                        <Select value={filters.api_id} onValueChange={v => setFilters({...filters, api_id: v})}>
+                            <SelectTrigger className="w-40"><SelectValue/></SelectTrigger>
+                            <SelectContent><SelectItem value="all">所有 API</SelectItem>{apiList.map(api => <SelectItem key={api.id} value={api.id}>{api.name}</SelectItem>)}</SelectContent>
+                        </Select>
+                     </div>
+                     <div className="space-y-2">
+                        <Label>日志等级</Label>
+                        <Select value={filters.level} onValueChange={v => setFilters({...filters, level: v})}>
+                            <SelectTrigger className="w-32"><SelectValue/></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">所有等级</SelectItem>
+                                <SelectItem value="info">Info</SelectItem>
+                                <SelectItem value="warning">Warning</SelectItem>
+                                <SelectItem value="error">Error</SelectItem>
+                                <SelectItem value="debug">Debug</SelectItem>
+                            </SelectContent>
+                        </Select>
+                     </div>
+                     <div className="space-y-2">
+                         <Label>Task ID</Label>
+                         <Input placeholder="输入 Task ID" value={filters.task_id} onChange={e => setFilters({...filters, task_id: e.target.value})} />
+                     </div>
+                    <Button onClick={handleSearch} disabled={isLoading}>{isLoading ? "搜索中..." : "搜索"}</Button>
+                </CardContent>
+            </Card>
+
+            <Card className="shadow-sm border-slate-200">
+                <CardHeader><CardTitle>查询结果</CardTitle></CardHeader>
+                <CardContent>
+                    <Table>
+                        <TableHeader><TableRow><TableHead>消息</TableHead><TableHead>等级</TableHead><TableHead>时间</TableHead><TableHead>API</TableHead><TableHead>爬虫</TableHead><TableHead>Task ID</TableHead></TableRow></TableHeader>
+                        <TableBody>
+                            {isLoading && <TableRow><TableCell colSpan={6} className="text-center py-8 animate-pulse">正在加载日志...</TableCell></TableRow>}
+                            {!isLoading && logs.length === 0 && <TableRow><TableCell colSpan={6} className="text-center py-16 text-slate-500">暂无日志，请调整筛选条件后搜索。</TableCell></TableRow>}
+                            {!isLoading && logs.map(log => (
+                                <TableRow key={log.id}>
+                                    <TableCell className="max-w-md break-all">{log.msg}</TableCell>
+                                    <TableCell><Badge className={getLevelBadge(log.level)}>{log.level}</Badge></TableCell>
+                                    <TableCell>{format(new Date(log.time), 'yyyy-MM-dd HH:mm:ss')}</TableCell>
+                                    <TableCell>{getApiName(log.api_id)}</TableCell>
+                                    <TableCell>{getSpiderName(log.spider_id)}</TableCell>
+                                    <TableCell className="font-mono text-xs">{log.task_id}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+            </Card>
+        </div>
+    );
+}

@@ -1,0 +1,165 @@
+import React, { useState, useEffect } from "react";
+import { ApiCall, Api, User } from "@/entities/all";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
+import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { List, PieChart as PieIcon } from 'lucide-react';
+import { subDays, startOfDay, endOfDay } from 'date-fns';
+import { groupBy, sumBy } from 'lodash';
+
+const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#64748b'];
+
+export default function CostManagement() {
+  const [dateRange, setDateRange] = useState({ from: startOfDay(subDays(new Date(), 6)), to: endOfDay(new Date()) });
+  const [selectedApi, setSelectedApi] = useState("all");
+  const [selectedUser, setSelectedUser] = useState("all");
+  const [viewMode, setViewMode] = useState("chart"); // 'chart' or 'list'
+  
+  const [apiList, setApiList] = useState([]);
+  const [userList, setUserList] = useState([]);
+  const [costData, setCostData] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    async function fetchData() {
+      const [apis, calls] = await Promise.all([Api.list(), ApiCall.list()]);
+      setApiList(apis);
+      const users = [...new Set(calls.map(c => c.user_key).filter(Boolean))];
+      setUserList(users);
+    }
+    fetchData();
+  }, []);
+
+  const handleStatistics = async () => {
+    setIsLoading(true);
+    let filters = {};
+    if (dateRange?.from) {
+        filters.call_time_gte = dateRange.from.toISOString();
+    }
+    if (dateRange?.to) {
+        filters.call_time_lte = dateRange.to.toISOString();
+    }
+    const calls = await ApiCall.filter(filters, null, 1000);
+
+    let filteredCalls = calls;
+    if (selectedApi !== "all") {
+      filteredCalls = filteredCalls.filter(c => c.api_id === selectedApi);
+    }
+    if (selectedUser !== "all") {
+      filteredCalls = filteredCalls.filter(c => c.user_key === selectedUser);
+    }
+
+    let groupedData;
+    if (selectedApi !== "all") {
+      // Group by user
+      groupedData = groupBy(filteredCalls, 'user_key');
+    } else {
+      // Group by API
+      groupedData = groupBy(filteredCalls, 'api_id');
+    }
+    
+    const processedData = Object.entries(groupedData).map(([key, values], index) => {
+        let name = key;
+        if (selectedApi === "all") {
+            const api = apiList.find(a => a.id === key);
+            name = api ? api.name : "未知API";
+        }
+        return {
+            name: name,
+            cost: sumBy(values, 'cost'),
+            color: COLORS[index % COLORS.length]
+        };
+    }).filter(d => d.cost > 0);
+    
+    setCostData(processedData);
+    setIsLoading(false);
+  };
+  
+  const totalCost = sumBy(costData, 'cost');
+
+  return (
+    <div className="p-6 space-y-6 bg-slate-50 min-h-screen">
+      <h1 className="text-2xl font-bold text-slate-800">成本管理</h1>
+      
+      <Card className="shadow-sm border-slate-200">
+        <CardHeader>
+          <CardTitle>成本统计筛选</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-4">
+          <DateRangePicker range={dateRange} onRangeChange={setDateRange} />
+          <Select value={selectedApi} onValueChange={setSelectedApi}>
+            <SelectTrigger className="w-48"><SelectValue placeholder="选择API" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">所有 API</SelectItem>
+              {apiList.map(api => <SelectItem key={api.id} value={api.id}>{api.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={selectedUser} onValueChange={setSelectedUser}>
+            <SelectTrigger className="w-48"><SelectValue placeholder="选择用户" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">所有用户 (部门)</SelectItem>
+              {userList.map(user => <SelectItem key={user} value={user}>{user}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Button onClick={handleStatistics} disabled={isLoading}>{isLoading ? "统计中..." : "统计"}</Button>
+        </CardContent>
+      </Card>
+      
+      <Card className="shadow-sm border-slate-200">
+        <CardHeader className="flex flex-row justify-between items-center">
+          <div>
+              <CardTitle>统计结果</CardTitle>
+              <p className="text-slate-500 text-sm mt-1">总成本: <span className="font-bold text-blue-600">¥{totalCost.toFixed(4)}</span></p>
+          </div>
+          <div className="flex items-center gap-2 p-1 bg-slate-100 rounded-lg">
+            <Button size="sm" variant={viewMode === 'chart' ? 'secondary' : 'ghost'} onClick={() => setViewMode('chart')}><PieIcon className="w-4 h-4" /></Button>
+            <Button size="sm" variant={viewMode === 'list' ? 'secondary' : 'ghost'} onClick={() => setViewMode('list')}><List className="w-4 h-4" /></Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {isLoading && <div className="text-center py-16 animate-pulse">正在加载统计数据...</div>}
+          {!isLoading && costData.length === 0 && <div className="text-center py-16 text-slate-500">暂无数据，请调整筛选条件后点击统计。</div>}
+          {!isLoading && costData.length > 0 && (
+            viewMode === 'chart' ? (
+              <ResponsiveContainer width="100%" height={400}>
+                {selectedApi === 'all' ? (
+                  <PieChart>
+                    <Pie data={costData} dataKey="cost" nameKey="name" cx="50%" cy="50%" outerRadius={120} labelLine={false} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}>
+                      {costData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} />)}
+                    </Pie>
+                    <Tooltip formatter={(value) => `¥${value.toFixed(4)}`} />
+                    <Legend />
+                  </PieChart>
+                ) : (
+                  <BarChart data={costData} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis type="number" domain={[0, 'dataMax + 1']} />
+                    <YAxis type="category" dataKey="name" width={100} />
+                    <Tooltip formatter={(value) => `¥${value.toFixed(4)}`} />
+                    <Bar dataKey="cost" fill="#3b82f6" />
+                  </BarChart>
+                )}
+              </ResponsiveContainer>
+            ) : (
+              <Table>
+                <TableHeader><TableRow><TableHead>名称</TableHead><TableHead className="text-right">成本 (元)</TableHead><TableHead className="text-right">占比</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {costData.map(item => (
+                    <TableRow key={item.name}>
+                      <TableCell className="font-medium">{item.name}</TableCell>
+                      <TableCell className="text-right">¥{item.cost.toFixed(4)}</TableCell>
+                      <TableCell className="text-right">{totalCost > 0 ? ((item.cost / totalCost) * 100).toFixed(2) : 0}%</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

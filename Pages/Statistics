@@ -1,0 +1,262 @@
+import React, { useState, useEffect } from "react";
+import { ApiCall } from "@/entities/all";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { 
+  BarChart, 
+  Bar, 
+  XAxis, 
+  YAxis, 
+  CartesianGrid, 
+  Tooltip, 
+  LineChart,
+  Line,
+  PieChart,
+  Pie,
+  Cell,
+  ResponsiveContainer
+} from "recharts";
+import { TrendingUp, Activity, Clock, AlertCircle } from "lucide-react";
+
+const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+
+export default function Statistics() {
+  const [apiCalls, setApiCalls] = useState([]);
+  const [timeRange, setTimeRange] = useState("7d");
+  const [dimension, setDimension] = useState("api");
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    loadStatistics();
+  }, []);
+
+  const loadStatistics = async () => {
+    setIsLoading(true);
+    try {
+      const data = await ApiCall.list("-call_time", 1000);
+      setApiCalls(data);
+    } catch (error) {
+      console.error("Error loading statistics:", error);
+    }
+    setIsLoading(false);
+  };
+
+  // 计算成功率
+  const getSuccessRate = () => {
+    if (apiCalls.length === 0) return 0;
+    const successCount = apiCalls.filter(call => call.success).length;
+    return ((successCount / apiCalls.length) * 100).toFixed(1);
+  };
+
+  // 计算平均响应时间
+  const getAverageResponseTime = () => {
+    if (apiCalls.length === 0) return 0;
+    const total = apiCalls.reduce((sum, call) => sum + (call.response_time || 0), 0);
+    return (total / apiCalls.length).toFixed(0);
+  };
+
+  // 生成图表数据
+  const generateChartData = () => {
+    // 这里应该根据实际时间范围和维度生成数据
+    // 暂时生成模拟数据
+    return [
+      { name: '周一', 成功: 120, 失败: 8, 成功率: 93.8 },
+      { name: '周二', 成功: 145, 失败: 12, 成功率: 92.4 },
+      { name: '周三', 成功: 180, 失败: 5, 成功率: 97.3 },
+      { name: '周四', 成功: 165, 失败: 15, 成功率: 91.7 },
+      { name: '周五', 成功: 190, 失败: 8, 成功率: 96.0 },
+      { name: '周六', 成功: 95, 失败: 3, 成功率: 96.9 },
+      { name: '周日', 成功: 88, 失败: 2, 成功率: 97.8 },
+    ];
+  };
+
+  const chartData = generateChartData();
+
+  const pieData = [
+    { name: '商品API', value: 35, color: COLORS[0] },
+    { name: '价格API', value: 28, color: COLORS[1] },
+    { name: '库存API', value: 20, color: COLORS[2] },
+    { name: '评论API', value: 12, color: COLORS[3] },
+    { name: '其他', value: 5, color: COLORS[4] },
+  ];
+
+  return (
+    <div className="p-6 space-y-6 bg-slate-50 min-h-screen">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">统计报表</h1>
+          <p className="text-slate-600 mt-1">API 调用统计与性能分析</p>
+        </div>
+        <div className="flex gap-2">
+          <Select value={timeRange} onValueChange={setTimeRange}>
+            <SelectTrigger className="w-32">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="24h">24小时</SelectItem>
+              <SelectItem value="7d">7天</SelectItem>
+              <SelectItem value="30d">30天</SelectItem>
+              <SelectItem value="90d">90天</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={dimension} onValueChange={setDimension}>
+            <SelectTrigger className="w-32">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="api">API层面</SelectItem>
+              <SelectItem value="user">业务方层面</SelectItem>
+              <SelectItem value="spider">爬虫层面</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Key Metrics */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <Card className="shadow-sm border-slate-200">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-slate-600">总调用次数</CardTitle>
+            <Activity className="h-4 w-4 text-slate-400" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-800">{apiCalls.length.toLocaleString()}</div>
+            <p className="text-xs text-green-600 mt-1">
+              <TrendingUp className="w-3 h-3 inline mr-1" />
+              +12.5% 比昨日
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-sm border-slate-200">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-slate-600">成功率</CardTitle>
+            <AlertCircle className="h-4 w-4 text-slate-400" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-800">{getSuccessRate()}%</div>
+            <p className="text-xs text-green-600 mt-1">
+              <TrendingUp className="w-3 h-3 inline mr-1" />
+              +2.1% 比昨日
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-sm border-slate-200">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-slate-600">平均响应时间</CardTitle>
+            <Clock className="h-4 w-4 text-slate-400" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-800">{getAverageResponseTime()}ms</div>
+            <p className="text-xs text-red-600 mt-1">
+              <TrendingUp className="w-3 h-3 inline mr-1 rotate-180" />
+              +15ms 比昨日
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-sm border-slate-200">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-slate-600">活跃用户</CardTitle>
+            <Activity className="h-4 w-4 text-slate-400" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-slate-800">156</div>
+            <p className="text-xs text-green-600 mt-1">
+              <TrendingUp className="w-3 h-3 inline mr-1" />
+              +8 比昨日
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Success Rate Trend */}
+        <Card className="shadow-sm border-slate-200">
+          <CardHeader>
+            <CardTitle className="text-lg font-semibold">成功率趋势</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <LineChart data={chartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="name" stroke="#64748b" />
+                <YAxis stroke="#64748b" />
+                <Tooltip 
+                  contentStyle={{ 
+                    backgroundColor: 'white', 
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px'
+                  }}
+                />
+                <Line 
+                  type="monotone" 
+                  dataKey="成功率" 
+                  stroke="#3b82f6" 
+                  strokeWidth={2}
+                  dot={{ fill: '#3b82f6', strokeWidth: 2, r: 4 }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        {/* API Usage Distribution */}
+        <Card className="shadow-sm border-slate-200">
+          <CardHeader>
+            <CardTitle className="text-lg font-semibold">API 使用分布</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={300}>
+              <PieChart>
+                <Pie
+                  data={pieData}
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={80}
+                  dataKey="value"
+                  label={({ name, value }) => `${name}: ${value}%`}
+                >
+                  {pieData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Call Volume Chart */}
+      <Card className="shadow-sm border-slate-200">
+        <CardHeader>
+          <CardTitle className="text-lg font-semibold">调用量统计</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ResponsiveContainer width="100%" height={400}>
+            <BarChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+              <XAxis dataKey="name" stroke="#64748b" />
+              <YAxis stroke="#64748b" />
+              <Tooltip 
+                contentStyle={{ 
+                  backgroundColor: 'white', 
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px'
+                }}
+              />
+              <Bar dataKey="成功" fill="#10b981" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="失败" fill="#ef4444" radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

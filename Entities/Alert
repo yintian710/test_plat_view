@@ -1,0 +1,57 @@
+{
+  "name": "Alert",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "告警标题"
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "critical",
+        "warning",
+        "info"
+      ],
+      "description": "告警级别"
+    },
+    "api_id": {
+      "type": "string",
+      "description": "相关API ID"
+    },
+    "spider_id": {
+      "type": "string",
+      "description": "相关爬虫ID"
+    },
+    "message": {
+      "type": "string",
+      "description": "告警详情"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "resolved",
+        "ignored"
+      ],
+      "default": "active",
+      "description": "告警状态"
+    },
+    "alert_time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "告警时间"
+    },
+    "resolved_time": {
+      "type": "string",
+      "format": "date-time",
+      "description": "解决时间"
+    }
+  },
+  "required": [
+    "title",
+    "level",
+    "message",
+    "alert_time"
+  ]
+}

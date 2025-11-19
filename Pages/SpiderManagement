@@ -1,0 +1,316 @@
+import React, { useState, useEffect } from "react";
+import { Api, Spider } from "@/entities/all";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { 
+    Plus, 
+    Edit, 
+    Trash2, 
+    Search, 
+    ExternalLink, 
+    Play,
+    Pause,
+    Activity 
+} from "lucide-react";
+import SpiderEditDialog from "../components/spider/SpiderEditDialog";
+
+export default function SpiderManagement() {
+  const [spiders, setSpiders] = useState([]);
+  const [apis, setApis] = useState([]);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [editingSpider, setEditingSpider] = useState(null);
+  const [showEditDialog, setShowEditDialog] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const loadData = async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const [spiderData, apiData] = await Promise.all([
+        Spider.list("-created_date"),
+        Api.list(),
+      ]);
+      setSpiders(spiderData);
+      setApis(apiData);
+    } catch (err) {
+      console.error("Error loading data:", err);
+      setError("加载数据失败，请稍后重试。");
+    }
+    setIsLoading(false);
+  };
+
+  const handleEdit = (spider) => {
+    setEditingSpider(spider);
+    setShowEditDialog(true);
+  };
+
+  const handleSaveSpider = async (spiderData) => {
+    if (editingSpider) {
+      await Spider.update(editingSpider.id, spiderData);
+    } else {
+      await Spider.create(spiderData);
+    }
+    setShowEditDialog(false);
+    setEditingSpider(null);
+    loadData();
+  };
+
+  const handleToggleStatus = async (spider) => {
+    setError(null);
+    if (spider.status === 'active') {
+      const isUsed = apis.some(api => api.current_spider_id === spider.id);
+      if (isUsed) {
+        setError(`禁用失败：爬虫 "${spider.name}" 正在被一个或多个 API 使用。`);
+        setTimeout(() => setError(null), 5000);
+        return;
+      }
+    }
+    
+    const newStatus = spider.status === "active" ? "inactive" : "active";
+    await Spider.update(spider.id, { status: newStatus });
+    loadData();
+  };
+  
+  const handleDelete = async (spider) => {
+      setError(null);
+      const isUsed = apis.some(api => api.current_spider_id === spider.id || api.related_spider_ids?.includes(spider.id));
+      if (isUsed) {
+        setError(`删除失败：爬虫 "${spider.name}" 已关联到 API，请先解除关联。`);
+        setTimeout(() => setError(null), 5000);
+        return;
+      }
+      if (confirm(`确定要删除爬虫 "${spider.name}" 吗？此操作不可撤销。`)) {
+          await Spider.delete(spider.id);
+          loadData();
+      }
+  };
+
+
+  const filteredSpiders = spiders.filter(spider =>
+    spider.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    spider.tags?.some(tag => tag.toLowerCase().includes(searchTerm.toLowerCase()))
+  );
+
+  const getStatusColor = (status) => {
+    switch (status) {
+      case "active":
+        return "bg-green-100 text-green-800";
+      case "inactive":
+        return "bg-slate-100 text-slate-600";
+      case "maintenance":
+        return "bg-orange-100 text-orange-800";
+      default:
+        return "bg-slate-100 text-slate-600";
+    }
+  };
+
+  const getStatusText = (status) => {
+    switch (status) {
+      case "active":
+        return "运行中";
+      case "inactive":
+        return "已停用";
+      case "maintenance":
+        return "维护中";
+      default:
+        return "未知";
+    }
+  };
+
+  return (
+    <div className="p-6 space-y-6 bg-slate-50 min-h-screen">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">爬虫管理</h1>
+          <p className="text-slate-600 mt-1">管理和监控您的爬虫服务</p>
+        </div>
+        <Button 
+            onClick={() => {
+                setEditingSpider(null);
+                setShowEditDialog(true);
+            }}
+            className="bg-blue-600 hover:bg-blue-700 shadow-lg"
+        >
+          <Plus className="w-4 h-4 mr-2" />
+          添加爬虫
+        </Button>
+      </div>
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* Search & Stats */}
+      <Card className="shadow-sm border-slate-200">
+        <CardContent className="p-6">
+          <div className="flex flex-col md:flex-row gap-4">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+              <Input
+                placeholder="搜索爬虫名称或标签..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+            <div className="flex gap-2">
+              <Badge variant="outline" className="px-3 py-2">
+                总计 {spiders.length} 个爬虫
+              </Badge>
+              <Badge variant="outline" className="px-3 py-2">
+                运行中 {spiders.filter(s => s.status === "active").length} 个
+              </Badge>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Spiders Table */}
+      <Card className="shadow-sm border-slate-200">
+        <CardHeader>
+          <CardTitle className="text-lg font-semibold">爬虫列表</CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-slate-50">
+                  <TableHead className="font-semibold">爬虫名称</TableHead>
+                  <TableHead className="font-semibold">代码地址 (程序引用)</TableHead>
+                  <TableHead className="font-semibold">调用成本</TableHead>
+                  <TableHead className="font-semibold">标签</TableHead>
+                  <TableHead className="font-semibold">状态</TableHead>
+                  <TableHead className="font-semibold text-right">操作</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {isLoading ? (
+                  Array(5).fill(0).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell colSpan={6} className="text-center py-8">
+                        <div className="animate-pulse">加载中...</div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  filteredSpiders.map((spider) => (
+                    <TableRow key={spider.id} className="hover:bg-slate-50">
+                      <TableCell>
+                        <div className="font-medium text-slate-800">{spider.name}</div>
+                        {spider.description && (
+                          <div className="text-sm text-slate-500">{spider.description}</div>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-sm bg-slate-100 px-2 py-1 rounded">
+                            {spider.code_url}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-medium">
+                          ¥{spider.cost_per_call?.toFixed(4) || "0.0000"}/次
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          {spider.tags?.map((tag, index) => (
+                            <Badge key={index} variant="outline" className="bg-blue-50 text-blue-700">
+                              {tag}
+                            </Badge>
+                          )) || <span className="text-slate-400">无标签</span>}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge 
+                          variant="outline"
+                          className={getStatusColor(spider.status)}
+                        >
+                          <Activity className="w-3 h-3 mr-1" />
+                          {getStatusText(spider.status)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-2">
+                           <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleEdit(spider)}
+                            >
+                              <Edit className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleToggleStatus(spider)}
+                              className={spider.status === "active" ? 
+                                "text-orange-600 hover:text-orange-700" : 
+                                "text-green-600 hover:text-green-700"
+                              }
+                            >
+                              {spider.status === "active" ? 
+                                <Pause className="w-4 h-4" /> : 
+                                <Play className="w-4 h-4" />
+                              }
+                            </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDelete(spider)}
+                            className="text-red-600 hover:text-red-700"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+                {!isLoading && filteredSpiders.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8 text-slate-500">
+                      {searchTerm ? "未找到匹配的爬虫" : "暂无爬虫，点击右上角按钮添加"}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {showEditDialog && (
+          <SpiderEditDialog
+            spider={editingSpider}
+            isOpen={showEditDialog}
+            onClose={() => {
+                setShowEditDialog(false);
+                setEditingSpider(null);
+            }}
+            onSave={handleSaveSpider}
+        />
+      )}
+
+    </div>
+  );
+}

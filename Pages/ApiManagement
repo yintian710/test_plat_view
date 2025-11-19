@@ -1,0 +1,328 @@
+import React, { useState, useEffect } from "react";
+import { Api, Spider } from "@/entities/all";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { 
+  Plus, 
+  Edit, 
+  Trash2, 
+  Search, 
+  ExternalLink,
+  Play,
+  Pause,
+  Eye
+} from "lucide-react";
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@/components/ui/hover-card";
+
+import ApiEditDialog from "../components/api/ApiEditDialog";
+
+export default function ApiManagement() {
+  const [apis, setApis] = useState([]);
+  const [spiders, setSpiders] = useState([]);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [editingApi, setEditingApi] = useState(null);
+  const [showEditDialog, setShowEditDialog] = useState(false);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const loadData = async () => {
+    setIsLoading(true);
+    try {
+      const [apiData, spiderData] = await Promise.all([
+        Api.list("-created_date"),
+        Spider.list("-created_date")
+      ]);
+      setApis(apiData);
+      setSpiders(spiderData);
+    } catch (error) {
+      console.error("Error loading data:", error);
+    }
+    setIsLoading(false);
+  };
+
+  const handleToggleStatus = async (api) => {
+    const newStatus = api.status === "enabled" ? "disabled" : "enabled";
+    await Api.update(api.id, { status: newStatus });
+    loadData();
+  };
+
+  const handleDelete = async (api) => {
+    if (confirm(`确定要删除 API "${api.name}" 吗？`)) {
+      await Api.delete(api.id);
+      loadData();
+    }
+  };
+
+  const handleEdit = (api) => {
+    setEditingApi(api);
+    setShowEditDialog(true);
+  };
+
+  const handleSaveApi = async (apiData) => {
+    if (editingApi) {
+      await Api.update(editingApi.id, apiData);
+    } else {
+      await Api.create(apiData);
+    }
+    setShowEditDialog(false);
+    setEditingApi(null);
+    loadData();
+  };
+
+  const filteredApis = apis.filter(api =>
+    api.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    api.brand?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    api.category?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  const getCurrentSpider = (api) => {
+    return spiders.find(spider => spider.id === api.current_spider_id);
+  };
+
+  const getRelatedSpiders = (api) => {
+    return spiders.filter(spider => 
+      api.related_spider_ids?.includes(spider.id)
+    );
+  };
+
+  return (
+    <div className="p-6 space-y-6 bg-slate-50 min-h-screen">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-800">API 管理</h1>
+          <p className="text-slate-600 mt-1">管理和配置您的 API 接口</p>
+        </div>
+        <Button 
+          onClick={() => {
+            setEditingApi(null);
+            setShowEditDialog(true);
+          }}
+          className="bg-blue-600 hover:bg-blue-700 shadow-lg"
+        >
+          <Plus className="w-4 h-4 mr-2" />
+          创建 API
+        </Button>
+      </div>
+
+      {/* Search & Filters */}
+      <Card className="shadow-sm border-slate-200">
+        <CardContent className="p-6">
+          <div className="flex flex-col md:flex-row gap-4">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+              <Input
+                placeholder="搜索 API 名称、品牌或品类..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+            <div className="flex gap-2">
+              <Badge variant="outline" className="px-3 py-2">
+                总计 {apis.length} 个 API
+              </Badge>
+              <Badge variant="outline" className="px-3 py-2">
+                运行中 {apis.filter(api => api.status === "enabled").length} 个
+              </Badge>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* API Table */}
+      <Card className="shadow-sm border-slate-200">
+        <CardHeader>
+          <CardTitle className="text-lg font-semibold">API 列表</CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-slate-50">
+                  <TableHead className="font-semibold">API 名称</TableHead>
+                  <TableHead className="font-semibold">品牌品类</TableHead>
+                  <TableHead className="font-semibold">当前爬虫</TableHead>
+                  <TableHead className="font-semibold">关联爬虫</TableHead>
+                  <TableHead className="font-semibold">缓存状态</TableHead>
+                  <TableHead className="font-semibold">API 状态</TableHead>
+                  <TableHead className="font-semibold text-right">操作</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {isLoading ? (
+                  Array(5).fill(0).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell colSpan={7} className="text-center py-8">
+                        <div className="animate-pulse">加载中...</div>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  filteredApis.map((api) => {
+                    const currentSpider = getCurrentSpider(api);
+                    const relatedSpiders = getRelatedSpiders(api);
+                    
+                    return (
+                      <TableRow key={api.id} className="hover:bg-slate-50">
+                        <TableCell>
+                          <div className="font-medium text-slate-800">{api.name}</div>
+                          {api.description && (
+                            <div className="text-sm text-slate-500">{api.description}</div>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-1">
+                            <Badge variant="outline" className="bg-blue-50 text-blue-700">
+                              {api.brand}
+                            </Badge>
+                            <Badge variant="outline" className="bg-green-50 text-green-700">
+                              {api.category}
+                            </Badge>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {currentSpider ? (
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium">{currentSpider.name}</span>
+                              <Button variant="ghost" size="sm">
+                                <ExternalLink className="w-3 h-3" />
+                              </Button>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">未配置</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <HoverCard>
+                            <HoverCardTrigger>
+                              <Badge variant="outline" className="cursor-pointer">
+                                {relatedSpiders.length} 个爬虫
+                              </Badge>
+                            </HoverCardTrigger>
+                            <HoverCardContent className="w-64">
+                              <div className="space-y-2">
+                                <h4 className="text-sm font-semibold">关联爬虫列表</h4>
+                                {relatedSpiders.map(spider => (
+                                  <div key={spider.id} className="text-sm text-slate-600">
+                                    • {spider.name}
+                                  </div>
+                                ))}
+                                {relatedSpiders.length === 0 && (
+                                  <div className="text-sm text-slate-400">暂无关联爬虫</div>
+                                )}
+                              </div>
+                            </HoverCardContent>
+                          </HoverCard>
+                        </TableCell>
+                        <TableCell>
+                          {api.cache_enabled ? (
+                            <Badge variant="outline" className="bg-green-50 text-green-700">
+                              已启用
+                              {api.cache_duration && api.cache_unit && (
+                                <span className="ml-1">
+                                  ({api.cache_duration}{api.cache_unit === 'permanent' ? '永久' : 
+                                    api.cache_unit === 'second' ? '秒' :
+                                    api.cache_unit === 'minute' ? '分' :
+                                    api.cache_unit === 'hour' ? '时' : '天'})
+                                </span>
+                              )}
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="bg-slate-50 text-slate-600">
+                              未启用
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Badge 
+                            variant={api.status === "enabled" ? "default" : "secondary"}
+                            className={api.status === "enabled" ? 
+                              "bg-green-100 text-green-800" : 
+                              "bg-slate-100 text-slate-600"
+                            }
+                          >
+                            {api.status === "enabled" ? "启用" : "禁用"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleEdit(api)}
+                            >
+                              <Edit className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleToggleStatus(api)}
+                              className={api.status === "enabled" ? 
+                                "text-orange-600 hover:text-orange-700" : 
+                                "text-green-600 hover:text-green-700"
+                              }
+                            >
+                              {api.status === "enabled" ? 
+                                <Pause className="w-4 h-4" /> : 
+                                <Play className="w-4 h-4" />
+                              }
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleDelete(api)}
+                              className="text-red-600 hover:text-red-700"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+                {!isLoading && filteredApis.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center py-8 text-slate-500">
+                      {searchTerm ? "未找到匹配的 API" : "暂无 API，点击右上角按钮创建"}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Edit Dialog */}
+      <ApiEditDialog
+        api={editingApi}
+        spiders={spiders}
+        isOpen={showEditDialog}
+        onClose={() => {
+          setShowEditDialog(false);
+          setEditingApi(null);
+        }}
+        onSave={handleSaveApi}
+      />
+    </div>
+  );
+}

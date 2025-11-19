@@ -1,0 +1,94 @@
+{
+  "name": "Spider",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "爬虫名称"
+    },
+    "code_url": {
+      "type": "string",
+      "description": "代码地址 (程序引用)"
+    },
+    "git_url": {
+      "type": "string",
+      "description": "Git仓库地址 (可选)"
+    },
+    "cost_per_call": {
+      "type": "number",
+      "description": "单次调用成本"
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "爬虫标签"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "inactive",
+        "maintenance"
+      ],
+      "default": "active",
+      "description": "爬虫状态"
+    },
+    "description": {
+      "type": "string",
+      "description": "爬虫描述"
+    },
+    "alert_rules": {
+      "type": "array",
+      "description": "告警规则列表",
+      "items": {
+        "type": "object",
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "enum": [
+              "consecutive_failures",
+              "success_rate"
+            ],
+            "description": "告警策略"
+          },
+          "consecutive_threshold": {
+            "type": "number",
+            "description": "连续失败次数阈值"
+          },
+          "rate_time_window": {
+            "type": "number",
+            "description": "成功率统计时间窗口"
+          },
+          "rate_time_unit": {
+            "type": "string",
+            "enum": [
+              "minute",
+              "hour",
+              "day"
+            ]
+          },
+          "rate_threshold": {
+            "type": "number",
+            "description": "成功率阈值 (%)"
+          },
+          "notification_method": {
+            "type": "string",
+            "default": "wechat",
+            "enum": [
+              "wechat",
+              "email",
+              "sms"
+            ],
+            "description": "告警方式"
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "name",
+    "code_url"
+  ]
+}

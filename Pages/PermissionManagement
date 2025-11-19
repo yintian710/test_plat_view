@@ -1,0 +1,201 @@
+
+import React, { useState, useEffect } from 'react';
+import { User, Department } from '@/entities/all';
+import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
+import { RefreshCw, Plus, Edit } from 'lucide-react';
+// Removed 'import { v4 as uuidv4 } from 'uuid';' as it's replaced by crypto.randomUUID()
+
+const PERMISSIONS = [
+  { id: 'view_statistics', label: '查看统计报表' },
+  { id: 'view_costs', label: '查看成本管理' },
+  { id: 'manage_spiders', label: '管理爬虫' },
+  { id: 'full_access', label: '全量权限' },
+];
+
+export default function PermissionManagement() {
+    const [users, setUsers] = useState([]);
+    const [departments, setDepartments] = useState([]);
+    const [isDeptModalOpen, setDeptModalOpen] = useState(false);
+    const [editingDept, setEditingDept] = useState(null);
+    const [isUserModalOpen, setUserModalOpen] = useState(false);
+    const [editingUser, setEditingUser] = useState(null);
+
+    useEffect(() => {
+        loadData();
+    }, []);
+
+    const loadData = async () => {
+        const [userData, deptData] = await Promise.all([User.list(), Department.list()]);
+        setUsers(userData);
+        setDepartments(deptData);
+    };
+
+    const handleResetUserKey = async (user) => {
+        if(confirm(`确定要重置用户 ${user.full_name} 的个人 Key 吗？`)) {
+            // Replaced uuidv4() with crypto.randomUUID()
+            await User.update(user.id, { user_key: crypto.randomUUID() });
+            loadData();
+        }
+    };
+    
+    const openDeptModal = (dept = null) => {
+        const allPermissionIds = PERMISSIONS.map(p => p.id);
+        // Replaced uuidv4() with crypto.randomUUID()
+        setEditingDept(dept ? {...dept, permissions: dept.permissions || []} : {name: '', department_key: crypto.randomUUID(), permissions: allPermissionIds});
+        setDeptModalOpen(true);
+    };
+
+    const handleSaveDept = async () => {
+        if (editingDept.id) {
+            await Department.update(editingDept.id, editingDept);
+        } else {
+            await Department.create(editingDept);
+        }
+        setDeptModalOpen(false);
+        loadData();
+    };
+
+    const openUserModal = (user) => {
+        setEditingUser(user);
+        setUserModalOpen(true);
+    };
+
+    const handleSaveUser = async () => {
+        await User.update(editingUser.id, { department_id: editingUser.department_id });
+        setUserModalOpen(false);
+        loadData();
+    };
+
+    const handleDeptPermissionChange = (permId, checked) => {
+        const perms = editingDept.permissions;
+        if (checked) {
+            setEditingDept({...editingDept, permissions: [...perms, permId]});
+        } else {
+            setEditingDept({...editingDept, permissions: perms.filter(p => p !== permId)});
+        }
+    };
+
+    const getDepartmentName = (deptId) => {
+        return departments.find(d => d.id === deptId)?.name || "未分配";
+    }
+
+    return (
+        <div className="p-6 space-y-6 bg-slate-50 min-h-screen">
+            <h1 className="text-2xl font-bold text-slate-800">权限管理</h1>
+            <Tabs defaultValue="users">
+                <TabsList>
+                    <TabsTrigger value="users">用户管理</TabsTrigger>
+                    <TabsTrigger value="departments">部门管理</TabsTrigger>
+                </TabsList>
+                <TabsContent value="users">
+                    <Card>
+                        <CardHeader><CardTitle>用户列表</CardTitle></CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader><TableRow><TableHead>用户名</TableHead><TableHead>邮箱</TableHead><TableHead>所属部门</TableHead><TableHead>个人 Key</TableHead><TableHead>操作</TableHead></TableRow></TableHeader>
+                                <TableBody>
+                                    {users.map(user => (
+                                        <TableRow key={user.id}>
+                                            <TableCell>{user.full_name}</TableCell>
+                                            <TableCell>{user.email}</TableCell>
+                                            <TableCell>{getDepartmentName(user.department_id)}</TableCell>
+                                            <TableCell className="font-mono text-sm">{user.user_key || "未生成"}</TableCell>
+                                            <TableCell className="space-x-2">
+                                                <Button variant="ghost" size="sm" onClick={() => openUserModal(user)}><Edit className="w-4 h-4 mr-1"/>分配部门</Button>
+                                                <Button variant="ghost" size="sm" onClick={() => handleResetUserKey(user)}><RefreshCw className="w-4 h-4 mr-1"/>重置 Key</Button>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+                <TabsContent value="departments">
+                    <Card>
+                        <CardHeader className="flex flex-row justify-between items-center">
+                            <CardTitle>部门列表</CardTitle>
+                            <Button onClick={() => openDeptModal()}><Plus className="w-4 h-4 mr-2"/>新建部门</Button>
+                        </CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader><TableRow><TableHead>部门名称</TableHead><TableHead>部门 Key</TableHead><TableHead>权限</TableHead><TableHead>操作</TableHead></TableRow></TableHeader>
+                                <TableBody>
+                                    {departments.map(dept => (
+                                        <TableRow key={dept.id}>
+                                            <TableCell>{dept.name}</TableCell>
+                                            <TableCell className="font-mono text-sm">{dept.department_key}</TableCell>
+                                            <TableCell>{(dept.permissions || []).map(p => PERMISSIONS.find(pm => pm.id === p)?.label).join(', ')}</TableCell>
+                                            <TableCell><Button variant="ghost" size="sm" onClick={() => openDeptModal(dept)}><Edit className="w-4 h-4 mr-1"/>编辑</Button></TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+            </Tabs>
+
+            {/* Department Modal */}
+            {isDeptModalOpen && (
+                <Dialog open={isDeptModalOpen} onOpenChange={setDeptModalOpen}>
+                    <DialogContent>
+                        <DialogHeader><DialogTitle>{editingDept.id ? '编辑部门' : '新建部门'}</DialogTitle></DialogHeader>
+                        <div className="space-y-4 py-4">
+                            <div className="space-y-2">
+                                <Label>部门名称</Label>
+                                <Input value={editingDept.name} onChange={e => setEditingDept({...editingDept, name: e.target.value})} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>部门 Key (用于API调用)</Label>
+                                <Input value={editingDept.department_key} readOnly />
+                            </div>
+                            <div className="space-y-2">
+                                <Label>权限分配</Label>
+                                <div className="space-y-2 rounded-md border p-4">
+                                    {PERMISSIONS.map(perm => (
+                                        <div key={perm.id} className="flex items-center space-x-2">
+                                            <Checkbox id={perm.id} checked={editingDept.permissions.includes(perm.id)} onCheckedChange={checked => handleDeptPermissionChange(perm.id, checked)} />
+                                            <Label htmlFor={perm.id}>{perm.label}</Label>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setDeptModalOpen(false)}>取消</Button>
+                            <Button onClick={handleSaveDept}>保存</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
+
+            {/* User Modal */}
+            {isUserModalOpen && (
+                 <Dialog open={isUserModalOpen} onOpenChange={setUserModalOpen}>
+                    <DialogContent>
+                        <DialogHeader><DialogTitle>为 {editingUser.full_name} 分配部门</DialogTitle></DialogHeader>
+                        <div className="py-4">
+                            <Label>选择部门</Label>
+                            <select className="w-full mt-2 p-2 border rounded" value={editingUser.department_id || ''} onChange={e => setEditingUser({...editingUser, department_id: e.target.value})}>
+                                <option value="">不分配</option>
+                                {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                            </select>
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setUserModalOpen(false)}>取消</Button>
+                            <Button onClick={handleSaveUser}>保存</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                 </Dialog>
+            )}
+        </div>
+    );
+}
